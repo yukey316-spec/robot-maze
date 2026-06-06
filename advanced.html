@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ロボット迷路ラボ【上級】</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #222536;
+  --border: #2e3347;
+  --accent: #f7614f;
+  --green: #4fcc8c;
+  --yellow: #f7c94f;
+  --red: #f7614f;
+  --text: #e8eaf0;
+  --muted: #7a7f99;
+}
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+  height: 46px;
+}
+header h1 { font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.level-badge {
+  background: rgba(247,97,79,0.15);
+  border: 1px solid rgba(247,97,79,0.4);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.mission-badge {
+  background: rgba(247,97,79,0.1);
+  border: 1px solid rgba(247,97,79,0.2);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.stage-dots { display: flex; gap: 5px; margin-left: auto; align-items: center; }
+.stage-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border); transition: background 0.3s; }
+.stage-dot.done { background: var(--green); }
+.stage-dot.active { background: var(--accent); }
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 46px);
+  overflow: hidden;
+}
+
+@media (min-width: 700px) and (orientation: landscape) {
+  #app { flex-direction: row; }
+  .palette {
+    width: 190px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 10px 8px;
+    gap: 4px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .maze-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    gap: 7px;
+    overflow: hidden;
+  }
+  .editor {
+    width: 240px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .palette-hint { display: block; }
+  .block-strip { display: none; }
+  .empty-hint .arrow { animation: bounce-left 1s ease-in-out infinite; }
+  @keyframes bounce-left {
+    0%,100% { transform: translateX(0); }
+    50% { transform: translateX(-6px); }
+  }
+}
+
+@media (max-width: 699px), (orientation: portrait) {
+  #app { flex-direction: column; }
+  .palette { display: none; }
+  .maze-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 8px 4px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .block-strip {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    padding: 6px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .block-strip::-webkit-scrollbar { display: none; }
+  .editor {
+    flex: 1;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-top: 1px solid var(--border);
+    min-height: 0;
+  }
+  .palette-hint { display: none; }
+  .empty-hint .arrow { animation: bounce-up 1s ease-in-out infinite; }
+  @keyframes bounce-up {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+}
+
+.palette-title {
+  font-size: 10px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em;
+  padding: 2px 4px; margin-top: 4px;
+}
+.palette-hint {
+  margin-top: auto;
+  background: rgba(247,97,79,0.08);
+  border: 1px solid rgba(247,97,79,0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--accent);
+  line-height: 1.6;
+  text-align: center;
+}
+
+.block {
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: 12px; font-weight: 600;
+  cursor: pointer;
+  border: 2px solid transparent;
+  display: flex; align-items: center; gap: 6px;
+  transition: transform 0.1s, border-color 0.15s, box-shadow 0.15s;
+  position: relative;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.block:hover { border-color: rgba(255,255,255,0.25); box-shadow: 2px 2px 8px rgba(0,0,0,0.4); }
+.block:active { transform: scale(0.93); }
+
+@media (min-width: 700px) and (orientation: landscape) {
+  .block:hover { transform: translateX(3px); }
+  .block::after {
+    content: '＋';
+    position: absolute; right: 6px;
+    font-size: 13px; opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .block:hover::after { opacity: 0.7; }
+}
+
+.block.move        { background: #1d4ed8; color: #bfdbfe; }
+.block.turn        { background: #065f46; color: #a7f3d0; }
+.block.if-block    { background: #6d28d9; color: #ddd6fe; }
+.block.var-block   { background: #7e3a0e; color: #fecba1; }
+.block.while-block { background: #1a3a6e; color: #bfdbfe; }
+.block.func-block  { background: #1a5c3a; color: #a7f3d0; }
+.block.for-block   { background: #4a1a6e; color: #e9d5ff; }
+.block.sensor-block{ background: #1e3a5c; color: #bae6fd; }
+
+#maze-canvas {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+.maze-controls { display: flex; gap: 8px; }
+.btn {
+  padding: 10px 22px;
+  border-radius: 8px; border: none;
+  font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: all 0.15s;
+  touch-action: manipulation;
+}
+.btn-run { background: var(--red); color: #fff; }
+.btn-run:hover { background: #e04535; }
+.btn-run:active { transform: scale(0.95); }
+.btn-run:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+.btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+.btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.btn-secondary:active { transform: scale(0.95); }
+
+.mission-text {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 12px; text-align: center;
+  width: 100%; max-width: 420px;
+  line-height: 1.5;
+}
+.mission-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
+
+.status-display {
+  background: rgba(30,20,10,0.5);
+  border: 1px solid rgba(247,97,79,0.3);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  color: #fca5a5;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  max-width: 420px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.editor-header {
+  padding: 9px 12px 7px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0;
+}
+.editor-header strong { color: var(--text); font-size: 13px; }
+.editor-header span { font-size: 11px; color: var(--muted); }
+
+.drop-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 2px dashed transparent;
+  border-radius: 8px;
+  margin: 6px;
+  transition: border-color 0.2s;
+  min-height: 0;
+  position: relative;
+  -webkit-overflow-scrolling: touch;
+}
+.drop-area.has-blocks { border-color: var(--border); }
+
+.empty-hint {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 6px; pointer-events: none;
+}
+.empty-hint .arrow { font-size: 26px; }
+.empty-hint p { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+.program-block {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px; font-weight: 600;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.15s;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+.program-block:hover { border-color: rgba(255,255,255,0.2); }
+.program-block .step-num { font-size: 10px; opacity: 0.5; min-width: 18px; }
+.program-block .del {
+  margin-left: auto;
+  color: rgba(255,255,255,0.3);
+  font-size: 15px; cursor: pointer;
+  transition: color 0.15s;
+  padding: 2px 4px;
+}
+.program-block .del:hover { color: var(--red); }
+.program-block.active-step { border-color: #fff !important; box-shadow: 0 0 8px rgba(255,255,255,0.2); }
+.program-block.indent { margin-left: 16px; opacity: 0.9; }
+
+.editor-footer {
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px; color: var(--muted);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0;
+}
+.clear-link {
+  color: var(--red); cursor: pointer; font-size: 12px;
+  opacity: 0.7; transition: opacity 0.15s;
+  padding: 4px 6px;
+}
+.clear-link:hover { opacity: 1; }
+
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.78);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s; padding: 20px;
+}
+.overlay.show { opacity: 1; pointer-events: all; }
+.overlay-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 36px;
+  text-align: center; max-width: 340px; width: 100%;
+}
+.overlay-card .emoji { font-size: 60px; margin-bottom: 10px; }
+.overlay-card h2 { font-size: 20px; margin-bottom: 8px; }
+.overlay-card p { font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.7; white-space: pre-line; }
+
+@keyframes ripple {
+  from { transform: scale(0); opacity: 0.6; }
+  to   { transform: scale(2.5); opacity: 0; }
+}
+.ripple-dot {
+  position: fixed; pointer-events: none; z-index: 9999;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(247,97,79,0.5);
+  transform: translate(-50%,-50%);
+  animation: ripple 0.4s ease-out forwards;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🤖 ロボット迷路ラボ</h1>
+  <div class="level-badge">🔴 上級</div>
+  <div class="mission-badge" id="stage-label">ステージ 1 / 5</div>
+  <div class="stage-dots" id="stage-dots"></div>
+</header>
+
+<div id="app">
+  <div class="palette" id="palette"></div>
+
+  <div class="maze-area">
+    <div class="mission-text">
+      <div class="mission-label">🎯 ミッション</div>
+      <div id="mission-desc">読み込み中...</div>
+    </div>
+    <div class="status-display" id="status-display">
+      <span>📦 cnt: <strong id="var-val">0</strong></span>
+      <span>📐 for: <strong id="for-val">0</strong></span>
+      <span id="func-status" style="font-size:10px;"></span>
+    </div>
+    <canvas id="maze-canvas"></canvas>
+    <div class="maze-controls">
+      <button class="btn btn-run" id="btn-run" onclick="runProgram()">▶ 実行</button>
+      <button class="btn btn-secondary" onclick="resetRobot()">↺ リセット</button>
+    </div>
+  </div>
+
+  <div class="block-strip" id="block-strip"></div>
+
+  <div class="editor">
+    <div class="editor-header">
+      <strong>📋 プログラム</strong>
+      <span id="block-count">0 ブロック</span>
+    </div>
+    <div class="drop-area" id="drop-area">
+      <div class="empty-hint" id="empty-hint">
+        <div class="arrow">←</div>
+        <p>ブロックをタップして追加</p>
+      </div>
+    </div>
+    <div class="editor-footer">
+      <span>✕ で削除</span>
+      <span class="clear-link" onclick="clearProgram()">全部消す</span>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-card">
+    <div class="emoji" id="ov-emoji">🎉</div>
+    <h2 id="ov-title">クリア！</h2>
+    <p id="ov-msg"></p>
+    <button class="btn btn-run" id="ov-btn" onclick="nextStage()">次のステージへ →</button>
+  </div>
+</div>
+
+<script>
+const COLS = 9, ROWS = 9; // 上級は9x9グリッド
+
+const STAGES = [
+  {
+    title: "🔴 forループで正確に動こう！",
+    tip: "「forループ(N回)」は決まった回数だけくり返すよ。カウンター不要！",
+    wall: [
+      "#########",
+      "#R......#",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      "#......G#",
+      "#########"
+    ],
+    items: [], needItems: 0,
+  },
+  {
+    title: "🔴 センサーで迷路を自動探索！",
+    tip: "「前が空き？進む」「左が空き？左折」を組み合わせると迷路を自動で進めるよ！",
+    wall: [
+      "#########",
+      "#R.#....#",
+      "#.##.##.#",
+      "#.......#",
+      "###.#.###",
+      "#...#...#",
+      "#.###.#.#",
+      "#.....#G#",
+      "#########"
+    ],
+    items: [], needItems: 0,
+  },
+  {
+    title: "🔴 複数の関数を使い分けろ！",
+    tip: "「関数A定義」「関数B定義」で2つの関数を作れる。それぞれ使い分けよう！",
+    wall: [
+      "#########",
+      "#R.#...##",
+      "#..#....#",
+      "#.......#",
+      "##.#.##.#",
+      "#...#...#",
+      "#.#...#.#",
+      "#.#...#G#",
+      "#########"
+    ],
+    items: [], needItems: 0,
+  },
+  {
+    title: "⭐ 複雑な迷路でアイテム全回収！",
+    tip: "forループ・while・関数を全部使って複雑なルートを攻略しよう！",
+    wall: [
+      "#########",
+      "#R......#",
+      "#.#.#.#.#",
+      "#.#.#.#.#",
+      "#.......#",
+      "#.#.#.#.#",
+      "#.#.#.#.#",
+      "#......G#",
+      "#########"
+    ],
+    items: [{r:1,c:3},{r:1,c:5},{r:4,c:1},{r:4,c:7},{r:7,c:3},{r:7,c:5}], needItems: 6,
+  },
+  {
+    title: "🏆 上級ラスト！最難関迷路を突破せよ！",
+    tip: "全ての命令を使いこなして最難関を突破しろ！プログラマーの頂点だ！",
+    wall: [
+      "#########",
+      "#R.#...##",
+      "#..#.#..#",
+      "#....#..#",
+      "#.##....#",
+      "#....##.#",
+      "#.#.....#",
+      "##....#G#",
+      "#########"
+    ],
+    items: [{r:1,c:4},{r:2,c:6},{r:4,c:5},{r:6,c:2},{r:7,c:4}], needItems: 5,
+  },
+];
+
+const BLOCKS = [
+  { group:'👟 動き', blocks:[
+    { cmd:'forward',    cls:'move',        icon:'➡️', label:'前に進む' },
+    { cmd:'right',      cls:'turn',        icon:'↪️', label:'右を向く' },
+    { cmd:'left',       cls:'turn',        icon:'↩️', label:'左を向く' },
+    { cmd:'if_item',    cls:'if-block',    icon:'⭐', label:'アイテム拾う' },
+  ]},
+  { group:'🔎 センサー', blocks:[
+    { cmd:'if_front',   cls:'sensor-block',icon:'🔭', label:'前が空き→進む' },
+    { cmd:'if_left',    cls:'sensor-block',icon:'↖️', label:'左が空き→左折進む' },
+    { cmd:'if_right',   cls:'sensor-block',icon:'↗️', label:'右が空き→右折進む' },
+    { cmd:'if_wall',    cls:'if-block',    icon:'🧱', label:'壁なら右折' },
+  ]},
+  { group:'📦 変数', blocks:[
+    { cmd:'set_var',    cls:'var-block',   icon:'📦', label:'cnt＝5' },
+    { cmd:'dec_var',    cls:'var-block',   icon:'📉', label:'cnt－1' },
+    { cmd:'inc_var',    cls:'var-block',   icon:'📈', label:'cnt＋1' },
+  ]},
+  { group:'🔄 ループ', blocks:[
+    { cmd:'for3',       cls:'for-block',   icon:'🔢', label:'for 3回' },
+    { cmd:'for5',       cls:'for-block',   icon:'🔢', label:'for 5回' },
+    { cmd:'for_n',      cls:'for-block',   icon:'🔢', label:'for N回(cnt)' },
+    { cmd:'end_for',    cls:'for-block',   icon:'⏹', label:'forここまで' },
+    { cmd:'while_loop', cls:'while-block', icon:'🔄', label:'while(cnt>0)' },
+    { cmd:'end_while',  cls:'while-block', icon:'⏹', label:'whileここまで' },
+  ]},
+  { group:'⚙️ 関数', blocks:[
+    { cmd:'def_func',   cls:'func-block',  icon:'⚙️', label:'関数A定義' },
+    { cmd:'end_func',   cls:'func-block',  icon:'🔚', label:'定義ここまで' },
+    { cmd:'call_func',  cls:'func-block',  icon:'📞', label:'関数Aを呼ぶ' },
+    { cmd:'def_func2',  cls:'func-block',  icon:'🔧', label:'関数B定義' },
+    { cmd:'end_func2',  cls:'func-block',  icon:'🔚', label:'定義ここまで' },
+    { cmd:'call_func2', cls:'func-block',  icon:'📟', label:'関数Bを呼ぶ' },
+  ]},
+];
+
+const BLOCK_META = {};
+BLOCKS.forEach(g => g.blocks.forEach(b => { BLOCK_META[b.cmd] = b; }));
+
+let stageIdx = 0;
+let program = [];
+let robot = { r:0, c:0, dir:0 };
+let items = [];
+let running = false;
+let currentStep = -1;
+let counter = 0;
+let forVar = 0;
+let funcBodyA = [];
+let funcBodyB = [];
+
+const DIRS = [{dr:0,dc:1},{dr:1,dc:0},{dr:0,dc:-1},{dr:-1,dc:0}];
+const DIR_ARROWS = ['→','↓','←','↑'];
+
+function renderPalette() {
+  const pal = document.getElementById('palette');
+  const strip = document.getElementById('block-strip');
+  pal.innerHTML = ''; strip.innerHTML = '';
+  BLOCKS.forEach(g => {
+    const title = document.createElement('div');
+    title.className = 'palette-title';
+    title.textContent = g.group;
+    pal.appendChild(title);
+    g.blocks.forEach(b => {
+      pal.appendChild(makeBlockEl(b));
+      strip.appendChild(makeBlockEl(b));
+    });
+  });
+  const hint = document.createElement('div');
+  hint.className = 'palette-hint';
+  hint.textContent = '👆 タップして\n右に追加！';
+  pal.appendChild(hint);
+}
+
+function makeBlockEl(b) {
+  const el = document.createElement('div');
+  el.className = `block ${b.cls}`;
+  el.innerHTML = `<span>${b.icon}</span><span>${b.label}</span>`;
+  el.addEventListener('click', (e) => addBlock(b.cmd, e));
+  return el;
+}
+
+const canvas = document.getElementById('maze-canvas');
+const ctx = canvas.getContext('2d');
+let CELL = 44;
+
+function resizeCanvas() {
+  const isLandscape = window.innerWidth > window.innerHeight && window.innerWidth >= 700;
+  const mazeArea = document.querySelector('.maze-area');
+  const mazeRect = mazeArea.getBoundingClientRect();
+  const availW = mazeRect.width - 24;
+  const availH = mazeRect.height - 140;
+  const maxSize = Math.min(availW, availH, isLandscape ? 390 : 270);
+  CELL = Math.floor(maxSize / COLS);
+  canvas.width = CELL * COLS;
+  canvas.height = CELL * ROWS;
+  render();
+}
+
+window.addEventListener('resize', () => resizeCanvas());
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 200));
+
+function loadStage(idx) {
+  stageIdx = idx;
+  const s = STAGES[idx];
+  document.getElementById('stage-label').textContent = `ステージ ${idx+1} / ${STAGES.length}`;
+  document.getElementById('mission-desc').textContent = s.title;
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    if (s.wall[r][c]==='R') robot = {r, c, dir:0};
+  items = s.items.map(i => ({...i, collected:false}));
+  counter = 0; forVar = 0; funcBodyA = []; funcBodyB = [];
+  updateStatusDisplay();
+  renderStageDots();
+  render();
+}
+
+function renderStageDots() {
+  const el = document.getElementById('stage-dots');
+  el.innerHTML = '';
+  for (let i=0;i<STAGES.length;i++) {
+    const d = document.createElement('div');
+    d.className = 'stage-dot' + (i<stageIdx?' done':i===stageIdx?' active':'');
+    el.appendChild(d);
+  }
+}
+
+function updateStatusDisplay() {
+  document.getElementById('var-val').textContent = counter;
+  document.getElementById('for-val').textContent = forVar;
+  const fs = document.getElementById('func-status');
+  const parts = [];
+  if (funcBodyA.length>0) parts.push(`A:${funcBodyA.length}ブロック`);
+  if (funcBodyB.length>0) parts.push(`B:${funcBodyB.length}ブロック`);
+  fs.textContent = parts.length>0 ? `⚙️ 関数${parts.join(' ')}` : '';
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const s = STAGES[stageIdx];
+  for (let r=0;r<ROWS;r++) {
+    for (let c=0;c<COLS;c++) {
+      const x=c*CELL, y=r*CELL, ch=s.wall[r][c];
+      if (ch==='#') {
+        ctx.fillStyle='#1e2235'; ctx.fillRect(x,y,CELL,CELL);
+        ctx.strokeStyle='#2e3347'; ctx.lineWidth=1;
+        ctx.strokeRect(x+.5,y+.5,CELL-1,CELL-1);
+        ctx.fillStyle='#252840';
+        if (r%2===0) {
+          ctx.fillRect(x+2,y+CELL/2+1,CELL/2-3,CELL/2-3);
+          ctx.fillRect(x+CELL/2+1,y+2,CELL/2-3,CELL/2-3);
+        } else {
+          ctx.fillRect(x+2,y+2,CELL/2-3,CELL/2-3);
+          ctx.fillRect(x+CELL/2+1,y+CELL/2+1,CELL/2-3,CELL/2-3);
+        }
+      } else {
+        ctx.fillStyle = r%2===c%2 ? '#141720' : '#161925';
+        ctx.fillRect(x,y,CELL,CELL);
+        if (ch==='G') {
+          const g=ctx.createRadialGradient(x+CELL/2,y+CELL/2,3,x+CELL/2,y+CELL/2,CELL/2);
+          g.addColorStop(0,'rgba(247,97,79,0.5)');
+          g.addColorStop(1,'rgba(247,97,79,0)');
+          ctx.fillStyle=g; ctx.fillRect(x,y,CELL,CELL);
+          const fs=Math.max(10,CELL*0.35);
+          ctx.font=`${fs}px sans-serif`; ctx.textAlign='center';
+          ctx.fillText('🏁',x+CELL/2,y+CELL/2+fs*0.35);
+          ctx.textAlign='left';
+        }
+      }
+    }
+  }
+  for (let it of items) {
+    if (!it.collected) {
+      const fs=Math.max(10,CELL*0.3);
+      ctx.font=`${fs}px sans-serif`; ctx.textAlign='center';
+      ctx.fillText('⭐',it.c*CELL+CELL/2,it.r*CELL+CELL/2+fs*0.3);
+      ctx.textAlign='left';
+    }
+  }
+  drawRobot();
+  const collected=items.filter(i=>i.collected).length;
+  if (STAGES[stageIdx].needItems>0) {
+    ctx.fillStyle='rgba(0,0,0,0.5)';
+    ctx.fillRect(3,canvas.height-22,76,18);
+    ctx.fillStyle='#f7c94f'; ctx.font='bold 10px sans-serif';
+    ctx.fillText(`⭐ ${collected}/${STAGES[stageIdx].needItems}`,7,canvas.height-8);
+  }
+}
+
+function drawRobot() {
+  const rx=robot.c*CELL+CELL/2, ry=robot.r*CELL+CELL/2;
+  const rad=CELL*0.42;
+  const glow=ctx.createRadialGradient(rx,ry,3,rx,ry,rad);
+  glow.addColorStop(0,'rgba(247,97,79,0.45)');
+  glow.addColorStop(1,'rgba(247,97,79,0)');
+  ctx.fillStyle=glow;
+  ctx.beginPath(); ctx.arc(rx,ry,rad,0,Math.PI*2); ctx.fill();
+  const bw=CELL*0.52, bh=CELL*0.46, br=CELL*0.1;
+  const bx=rx-bw/2, by=ry-bh/2-CELL*0.04;
+  ctx.fillStyle='#f7614f';
+  ctx.beginPath();
+  ctx.moveTo(bx+br,by);
+  ctx.lineTo(bx+bw-br,by); ctx.arcTo(bx+bw,by,bx+bw,by+br,br);
+  ctx.lineTo(bx+bw,by+bh-br); ctx.arcTo(bx+bw,by+bh,bx+bw-br,by+bh,br);
+  ctx.lineTo(bx+br,by+bh); ctx.arcTo(bx,by+bh,bx,by+bh-br,br);
+  ctx.lineTo(bx,by+br); ctx.arcTo(bx,by,bx+br,by,br);
+  ctx.closePath(); ctx.fill();
+  const ew=CELL*0.1, eh=CELL*0.08;
+  ctx.fillStyle='#fff';
+  const ey1=ry-bh*0.22, ey2=ry+bh*0.04;
+  if (robot.dir===0) {
+    ctx.fillRect(rx+bw*0.05,ey1,ew,eh); ctx.fillRect(rx+bw*0.05,ey2,ew,eh);
+  } else if (robot.dir===2) {
+    ctx.fillRect(rx-bw*0.15,ey1,ew,eh); ctx.fillRect(rx-bw*0.15,ey2,ew,eh);
+  } else if (robot.dir===1) {
+    ctx.fillRect(rx-bw*0.2,ry-eh/2,ew*1.2,eh); ctx.fillRect(rx+bw*0.08,ry-eh/2,ew*1.2,eh);
+  } else {
+    ctx.fillRect(rx-bw*0.2,ry-bh*0.3,ew*1.2,eh); ctx.fillRect(rx+bw*0.08,ry-bh*0.3,ew*1.2,eh);
+  }
+  ctx.fillStyle='#7f1d1d';
+  ctx.fillRect(rx-bw*0.38,ry+bh*0.28,CELL*0.17,CELL*0.1);
+  ctx.fillRect(rx+bw*0.21,ry+bh*0.28,CELL*0.17,CELL*0.1);
+  const arFs=Math.max(8,CELL*0.17);
+  ctx.fillStyle='#fee2e2'; ctx.font=`bold ${arFs}px sans-serif`; ctx.textAlign='center';
+  ctx.fillText(DIR_ARROWS[robot.dir],rx,ry+bh*0.5+arFs*1.1);
+  ctx.textAlign='left';
+}
+
+function addBlock(cmd, e) {
+  const dot = document.createElement('div');
+  dot.className = 'ripple-dot';
+  dot.style.left = e.clientX + 'px';
+  dot.style.top = e.clientY + 'px';
+  document.body.appendChild(dot);
+  setTimeout(() => dot.remove(), 500);
+  program.push({cmd});
+  renderProgram();
+  document.getElementById('drop-area').scrollTop = 99999;
+}
+
+function computeIndent(prog) {
+  const indent = [];
+  let depth = 0;
+  for (let i=0;i<prog.length;i++) {
+    const c = prog[i].cmd;
+    if (c==='while_loop'||c==='def_func'||c==='def_func2'||c==='for3'||c==='for5'||c==='for_n') {
+      indent.push(depth); depth++;
+    } else if (c==='end_while'||c==='end_func'||c==='end_func2'||c==='end_for') {
+      depth=Math.max(0,depth-1); indent.push(depth);
+    } else { indent.push(depth); }
+  }
+  return indent;
+}
+
+function renderProgram() {
+  const area = document.getElementById('drop-area');
+  area.querySelectorAll('.program-block').forEach(el => el.remove());
+  const isEmpty = program.length === 0;
+  document.getElementById('empty-hint').style.display = isEmpty ? 'flex' : 'none';
+  area.classList.toggle('has-blocks', !isEmpty);
+  const indents = computeIndent(program);
+  for (let i=0;i<program.length;i++) {
+    const meta = BLOCK_META[program[i].cmd];
+    if (!meta) continue;
+    const el = document.createElement('div');
+    el.className = 'program-block' + (i===currentStep?' active-step':'') + (indents[i]>0?' indent':'');
+    if (indents[i]>1) el.style.marginLeft=(indents[i]*14)+'px';
+    el.style.background = getBlockBg(program[i].cmd);
+    el.style.color = getBlockColor(program[i].cmd);
+    el.innerHTML = `<span class="step-num">${i+1}</span><span>${meta.icon}</span><span style="flex:1">${meta.label}</span><span class="del" data-idx="${i}">✕</span>`;
+    el.querySelector('.del').addEventListener('click', ev => {
+      ev.stopPropagation();
+      program.splice(+ev.target.dataset.idx, 1);
+      renderProgram();
+    });
+    area.appendChild(el);
+  }
+  document.getElementById('block-count').textContent = `${program.length} ブロック`;
+}
+
+function getBlockBg(cmd) {
+  const map = {
+    forward:'#1d4ed8', right:'#065f46', left:'#065f46',
+    if_item:'#6d28d9', if_wall:'#6d28d9',
+    if_front:'#1e3a5c', if_left:'#1e3a5c', if_right:'#1e3a5c',
+    set_var:'#7e3a0e', inc_var:'#7e3a0e', dec_var:'#7e3a0e',
+    for3:'#4a1a6e', for5:'#4a1a6e', for_n:'#4a1a6e', end_for:'#4a1a6e',
+    while_loop:'#1a3a6e', end_while:'#1a3a6e',
+    def_func:'#1a5c3a', end_func:'#1a5c3a', call_func:'#0f4a2a',
+    def_func2:'#1c4a2a', end_func2:'#1c4a2a', call_func2:'#0a3a1a',
+  };
+  return map[cmd] || '#333';
+}
+function getBlockColor(cmd) {
+  const map = {
+    forward:'#bfdbfe', right:'#a7f3d0', left:'#a7f3d0',
+    if_item:'#ddd6fe', if_wall:'#ddd6fe',
+    if_front:'#bae6fd', if_left:'#bae6fd', if_right:'#bae6fd',
+    set_var:'#fecba1', inc_var:'#fecba1', dec_var:'#fecba1',
+    for3:'#e9d5ff', for5:'#e9d5ff', for_n:'#e9d5ff', end_for:'#e9d5ff',
+    while_loop:'#bfdbfe', end_while:'#bfdbfe',
+    def_func:'#a7f3d0', end_func:'#a7f3d0', call_func:'#a7f3d0',
+    def_func2:'#6ee7b7', end_func2:'#6ee7b7', call_func2:'#6ee7b7',
+  };
+  return map[cmd] || '#fff';
+}
+
+function updateStepHighlight(idx) {
+  document.querySelectorAll('.program-block').forEach((el,i) => {
+    el.classList.toggle('active-step', i===idx);
+    if (i===idx) el.scrollIntoView({block:'nearest', behavior:'smooth'});
+  });
+}
+
+function clearProgram() {
+  if (running) return;
+  program = []; renderProgram();
+}
+
+function getGoalPos() {
+  const s=STAGES[stageIdx];
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    if (s.wall[r][c]==='G') return {r,c};
+  return null;
+}
+function isWall(r,c) {
+  if (r<0||r>=ROWS||c<0||c>=COLS) return true;
+  return STAGES[stageIdx].wall[r][c]==='#';
+}
+
+async function runProgram() {
+  if (running || program.length===0) return;
+  running = true;
+  document.getElementById('btn-run').disabled = true;
+  resetRobotPos();
+  try {
+    await runAdvanced(program, 0, program.length, 0);
+  } catch(e) { console.error(e); }
+  currentStep = -1; updateStepHighlight(-1);
+  const goal = getGoalPos();
+  const collected = items.filter(it=>it.collected).length;
+  const need = STAGES[stageIdx].needItems;
+  if (robot.r===goal.r && robot.c===goal.c && collected>=need) {
+    await sleep(300); showSuccess();
+  } else {
+    const msg = collected<need ? `⭐ ${collected}/${need}枚しか拾えていないよ！` : 'ゴールに届かなかった。もう一度！';
+    document.getElementById('mission-desc').textContent = '❌ ' + msg;
+    setTimeout(()=>{ document.getElementById('mission-desc').textContent=STAGES[stageIdx].title; },2800);
+  }
+  running = false;
+  document.getElementById('btn-run').disabled = false;
+}
+
+async function runAdvanced(prog, start, end, depth) {
+  if (depth > 300) return;
+  let ip = start;
+  while (ip < end) {
+    const b = prog[ip];
+    currentStep = ip;
+    updateStepHighlight(ip);
+    await sleep(320);
+
+    if (b.cmd==='set_var') { counter=5; updateStatusDisplay(); render(); ip++; }
+    else if (b.cmd==='inc_var') { counter++; updateStatusDisplay(); render(); ip++; }
+    else if (b.cmd==='dec_var') { counter=Math.max(0,counter-1); updateStatusDisplay(); render(); ip++; }
+
+    else if (b.cmd==='for3'||b.cmd==='for5'||b.cmd==='for_n') {
+      const times = b.cmd==='for3'?3:b.cmd==='for5'?5:counter;
+      const bodyStart=ip+1;
+      const bodyEnd=findMatching(prog,ip,b.cmd,'end_for');
+      if (bodyEnd===-1) { ip=end; break; }
+      for (let i=0;i<times&&i<100;i++) {
+        forVar=i+1; updateStatusDisplay();
+        await runAdvanced(prog,bodyStart,bodyEnd,depth+1);
+      }
+      forVar=0; updateStatusDisplay();
+      ip=bodyEnd+1;
+    }
+    else if (b.cmd==='end_for') { ip++; }
+
+    else if (b.cmd==='while_loop') {
+      const bodyStart=ip+1;
+      const bodyEnd=findMatching(prog,ip,'while_loop','end_while');
+      if (bodyEnd===-1) { ip=end; break; }
+      let loopCount=0;
+      while (counter>0&&loopCount<100) { await runAdvanced(prog,bodyStart,bodyEnd,depth+1); loopCount++; }
+      ip=bodyEnd+1;
+    }
+    else if (b.cmd==='end_while') { ip++; }
+
+    else if (b.cmd==='def_func') {
+      const bodyEnd=findMatching(prog,ip,'def_func','end_func');
+      if (bodyEnd===-1) { ip=end; break; }
+      funcBodyA=prog.slice(ip+1,bodyEnd);
+      updateStatusDisplay();
+      ip=bodyEnd+1;
+    }
+    else if (b.cmd==='end_func') { ip++; }
+    else if (b.cmd==='call_func') {
+      if (funcBodyA.length>0) await runAdvanced(funcBodyA,0,funcBodyA.length,depth+1);
+      ip++;
+    }
+
+    else if (b.cmd==='def_func2') {
+      const bodyEnd=findMatching(prog,ip,'def_func2','end_func2');
+      if (bodyEnd===-1) { ip=end; break; }
+      funcBodyB=prog.slice(ip+1,bodyEnd);
+      updateStatusDisplay();
+      ip=bodyEnd+1;
+    }
+    else if (b.cmd==='end_func2') { ip++; }
+    else if (b.cmd==='call_func2') {
+      if (funcBodyB.length>0) await runAdvanced(funcBodyB,0,funcBodyB.length,depth+1);
+      ip++;
+    }
+
+    else { executeBasicCmd(b.cmd); render(); ip++; }
+  }
+}
+
+function findMatching(prog, openIdx, openToken, closeToken) {
+  let depth=0;
+  for (let i=openIdx;i<prog.length;i++) {
+    if (prog[i].cmd===openToken) depth++;
+    else if (prog[i].cmd===closeToken) { depth--; if (depth===0) return i; }
+  }
+  return -1;
+}
+
+function executeBasicCmd(cmd) {
+  if (cmd==='forward') {
+    const d=DIRS[robot.dir]; const nr=robot.r+d.dr, nc=robot.c+d.dc;
+    if (!isWall(nr,nc)) { robot.r=nr; robot.c=nc; }
+    for (let it of items) if (!it.collected&&it.r===robot.r&&it.c===robot.c) it.collected=true;
+  } else if (cmd==='right') { robot.dir=(robot.dir+1)%4; }
+  else if (cmd==='left') { robot.dir=(robot.dir+3)%4; }
+  else if (cmd==='if_wall') {
+    const d=DIRS[robot.dir];
+    if (isWall(robot.r+d.dr,robot.c+d.dc)) robot.dir=(robot.dir+1)%4;
+    const d2=DIRS[robot.dir]; const nr=robot.r+d2.dr, nc=robot.c+d2.dc;
+    if (!isWall(nr,nc)) { robot.r=nr; robot.c=nc; }
+  } else if (cmd==='if_item') {
+    for (let it of items) if (!it.collected&&it.r===robot.r&&it.c===robot.c) it.collected=true;
+    const d=DIRS[robot.dir]; const nr=robot.r+d.dr, nc=robot.c+d.dc;
+    if (!isWall(nr,nc)) { robot.r=nr; robot.c=nc; }
+  } else if (cmd==='if_front') {
+    // センサー：前が空きなら進む
+    const d=DIRS[robot.dir]; const nr=robot.r+d.dr, nc=robot.c+d.dc;
+    if (!isWall(nr,nc)) { robot.r=nr; robot.c=nc; }
+    for (let it of items) if (!it.collected&&it.r===robot.r&&it.c===robot.c) it.collected=true;
+  } else if (cmd==='if_left') {
+    // センサー：左が空きなら左折して進む
+    const leftDir=(robot.dir+3)%4;
+    const d=DIRS[leftDir]; const nr=robot.r+d.dr, nc=robot.c+d.dc;
+    if (!isWall(nr,nc)) {
+      robot.dir=leftDir; robot.r=nr; robot.c=nc;
+      for (let it of items) if (!it.collected&&it.r===robot.r&&it.c===robot.c) it.collected=true;
+    }
+  } else if (cmd==='if_right') {
+    // センサー：右が空きなら右折して進む
+    const rightDir=(robot.dir+1)%4;
+    const d=DIRS[rightDir]; const nr=robot.r+d.dr, nc=robot.c+d.dc;
+    if (!isWall(nr,nc)) {
+      robot.dir=rightDir; robot.r=nr; robot.c=nc;
+      for (let it of items) if (!it.collected&&it.r===robot.r&&it.c===robot.c) it.collected=true;
+    }
+  }
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+function resetRobotPos() {
+  const s=STAGES[stageIdx];
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    if (s.wall[r][c]==='R') robot={r,c,dir:0};
+  items=STAGES[stageIdx].items.map(i=>({...i,collected:false}));
+  counter=0; forVar=0; funcBodyA=[]; funcBodyB=[];
+  updateStatusDisplay(); render();
+}
+
+function resetRobot() {
+  if (running) return;
+  resetRobotPos(); currentStep=-1; updateStepHighlight(-1);
+  document.getElementById('mission-desc').textContent=STAGES[stageIdx].title;
+}
+
+function showSuccess() {
+  const isLast=stageIdx===STAGES.length-1;
+  document.getElementById('ov-emoji').textContent= isLast?'🏆':'🎉';
+  document.getElementById('ov-title').textContent= isLast?'上級コンプリート！':`ステージ${stageIdx+1} クリア！`;
+  document.getElementById('ov-msg').textContent= isLast
+    ? '全ステージ制覇！\nfor・センサー・複数関数、全部マスターした！\n本物のプログラマーだ！'
+    : STAGES[stageIdx].tip;
+  document.getElementById('ov-btn').textContent= isLast?'もう一度最初から':'次のステージへ →';
+  document.getElementById('overlay').classList.add('show');
+}
+
+function nextStage() {
+  document.getElementById('overlay').classList.remove('show');
+  const isLast=stageIdx===STAGES.length-1;
+  if (isLast) { stageIdx=0; } else { stageIdx++; }
+  program=[]; funcBodyA=[]; funcBodyB=[]; counter=0; forVar=0;
+  renderProgram(); loadStage(stageIdx);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { renderPalette(); resizeCanvas(); loadStage(0); renderProgram(); }, 50);
+});
+</script>
+</body>
+</html>

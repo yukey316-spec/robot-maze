@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ロボット迷路ラボ【中級】</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #222536;
+  --border: #2e3347;
+  --accent: #f7c94f;
+  --green: #4fcc8c;
+  --yellow: #f7c94f;
+  --red: #f7614f;
+  --text: #e8eaf0;
+  --muted: #7a7f99;
+}
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-shrink: 0;
+  height: 46px;
+}
+header h1 { font-size: 13px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.level-badge {
+  background: rgba(247,201,79,0.15);
+  border: 1px solid rgba(247,201,79,0.4);
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.mission-badge {
+  background: rgba(247,201,79,0.1);
+  border: 1px solid rgba(247,201,79,0.2);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.stage-dots { display: flex; gap: 5px; margin-left: auto; align-items: center; }
+.stage-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border); transition: background 0.3s; }
+.stage-dot.done { background: var(--green); }
+.stage-dot.active { background: var(--accent); }
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: calc(100% - 46px);
+  overflow: hidden;
+}
+
+@media (min-width: 700px) and (orientation: landscape) {
+  #app { flex-direction: row; }
+  .palette {
+    width: 180px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 10px 8px;
+    gap: 5px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .maze-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .editor {
+    width: 230px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .palette-hint { display: block; }
+  .block-strip { display: none; }
+  .empty-hint .arrow { animation: bounce-left 1s ease-in-out infinite; }
+  @keyframes bounce-left {
+    0%,100% { transform: translateX(0); }
+    50% { transform: translateX(-6px); }
+  }
+}
+
+@media (max-width: 699px), (orientation: portrait) {
+  #app { flex-direction: column; }
+  .palette { display: none; }
+  .maze-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 8px 4px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .block-strip {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    padding: 6px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-shrink: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .block-strip::-webkit-scrollbar { display: none; }
+  .editor {
+    flex: 1;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-top: 1px solid var(--border);
+    min-height: 0;
+  }
+  .palette-hint { display: none; }
+  .empty-hint .arrow { animation: bounce-up 1s ease-in-out infinite; }
+  @keyframes bounce-up {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+}
+
+.palette-title {
+  font-size: 10px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.06em;
+  padding: 2px 4px; margin-top: 6px;
+}
+.palette-hint {
+  margin-top: auto;
+  background: rgba(247,201,79,0.08);
+  border: 1px solid rgba(247,201,79,0.2);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: var(--accent);
+  line-height: 1.6;
+  text-align: center;
+}
+
+.block {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  border: 2px solid transparent;
+  display: flex; align-items: center; gap: 7px;
+  transition: transform 0.1s, border-color 0.15s, box-shadow 0.15s;
+  position: relative;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.block:hover { border-color: rgba(255,255,255,0.25); box-shadow: 2px 2px 8px rgba(0,0,0,0.4); }
+.block:active { transform: scale(0.93); }
+
+@media (min-width: 700px) and (orientation: landscape) {
+  .block:hover { transform: translateX(3px); }
+  .block::after {
+    content: '＋';
+    position: absolute; right: 8px;
+    font-size: 14px; opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .block:hover::after { opacity: 0.7; }
+}
+
+.block.move      { background: #1d4ed8; color: #bfdbfe; }
+.block.turn      { background: #065f46; color: #a7f3d0; }
+.block.if-block  { background: #6d28d9; color: #ddd6fe; }
+.block.var-block { background: #7e3a0e; color: #fecba1; }
+.block.while-block { background: #1a3a6e; color: #bfdbfe; }
+.block.func-block  { background: #1a5c3a; color: #a7f3d0; }
+
+#maze-canvas {
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+.maze-controls { display: flex; gap: 8px; }
+.btn {
+  padding: 10px 22px;
+  border-radius: 8px; border: none;
+  font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: all 0.15s;
+  touch-action: manipulation;
+}
+.btn-run { background: var(--yellow); color: #3a2800; }
+.btn-run:hover { background: #e6b93e; }
+.btn-run:active { transform: scale(0.95); }
+.btn-run:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+.btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+.btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+.btn-secondary:active { transform: scale(0.95); }
+
+.mission-text {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 12px; text-align: center;
+  width: 100%; max-width: 420px;
+  line-height: 1.5;
+}
+.mission-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 2px; }
+
+.var-display {
+  background: rgba(126,58,14,0.2);
+  border: 1px solid rgba(254,203,161,0.3);
+  border-radius: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #fecba1;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 420px;
+  width: 100%;
+}
+
+.editor-header {
+  padding: 9px 12px 7px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0;
+}
+.editor-header strong { color: var(--text); font-size: 13px; }
+.editor-header span { font-size: 11px; color: var(--muted); }
+
+.drop-area {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 2px dashed transparent;
+  border-radius: 8px;
+  margin: 6px;
+  transition: border-color 0.2s;
+  min-height: 0;
+  position: relative;
+  -webkit-overflow-scrolling: touch;
+}
+.drop-area.has-blocks { border-color: var(--border); }
+
+.empty-hint {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 6px; pointer-events: none;
+}
+.empty-hint .arrow { font-size: 26px; }
+.empty-hint p { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+.program-block {
+  display: flex; align-items: center; gap: 6px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.15s;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+.program-block:hover { border-color: rgba(255,255,255,0.2); }
+.program-block .step-num { font-size: 10px; opacity: 0.5; min-width: 18px; }
+.program-block .del {
+  margin-left: auto;
+  color: rgba(255,255,255,0.3);
+  font-size: 16px; cursor: pointer;
+  transition: color 0.15s;
+  padding: 2px 4px;
+}
+.program-block .del:hover { color: var(--red); }
+.program-block.active-step { border-color: #fff !important; box-shadow: 0 0 8px rgba(255,255,255,0.2); }
+.program-block.indent { margin-left: 18px; opacity: 0.9; }
+
+.editor-footer {
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px; color: var(--muted);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0;
+}
+.clear-link {
+  color: var(--red); cursor: pointer; font-size: 12px;
+  opacity: 0.7; transition: opacity 0.15s;
+  padding: 4px 6px;
+}
+.clear-link:hover { opacity: 1; }
+
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.78);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 100; opacity: 0; pointer-events: none;
+  transition: opacity 0.3s; padding: 20px;
+}
+.overlay.show { opacity: 1; pointer-events: all; }
+.overlay-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 36px;
+  text-align: center; max-width: 340px; width: 100%;
+}
+.overlay-card .emoji { font-size: 60px; margin-bottom: 10px; }
+.overlay-card h2 { font-size: 20px; margin-bottom: 8px; }
+.overlay-card p { font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.7; white-space: pre-line; }
+
+@keyframes ripple {
+  from { transform: scale(0); opacity: 0.6; }
+  to   { transform: scale(2.5); opacity: 0; }
+}
+.ripple-dot {
+  position: fixed; pointer-events: none; z-index: 9999;
+  width: 36px; height: 36px; border-radius: 50%;
+  background: rgba(247,201,79,0.5);
+  transform: translate(-50%,-50%);
+  animation: ripple 0.4s ease-out forwards;
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🤖 ロボット迷路ラボ</h1>
+  <div class="level-badge">🟡 中級</div>
+  <div class="mission-badge" id="stage-label">ステージ 1 / 5</div>
+  <div class="stage-dots" id="stage-dots"></div>
+</header>
+
+<div id="app">
+  <div class="palette" id="palette"></div>
+
+  <div class="maze-area">
+    <div class="mission-text">
+      <div class="mission-label">🎯 ミッション</div>
+      <div id="mission-desc">読み込み中...</div>
+    </div>
+    <div class="var-display" id="var-display">
+      <span>📦 カウンター：<strong id="var-val">0</strong></span>
+      <span id="func-status" style="color:#a7f3d0;font-size:11px;"></span>
+    </div>
+    <canvas id="maze-canvas"></canvas>
+    <div class="maze-controls">
+      <button class="btn btn-run" id="btn-run" onclick="runProgram()">▶ 実行</button>
+      <button class="btn btn-secondary" onclick="resetRobot()">↺ リセット</button>
+    </div>
+  </div>
+
+  <div class="block-strip" id="block-strip"></div>
+
+  <div class="editor">
+    <div class="editor-header">
+      <strong>📋 プログラム</strong>
+      <span id="block-count">0 ブロック</span>
+    </div>
+    <div class="drop-area" id="drop-area">
+      <div class="empty-hint" id="empty-hint">
+        <div class="arrow">←</div>
+        <p>ブロックをタップして追加</p>
+      </div>
+    </div>
+    <div class="editor-footer">
+      <span>✕ で削除</span>
+      <span class="clear-link" onclick="clearProgram()">全部消す</span>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-card">
+    <div class="emoji" id="ov-emoji">🎉</div>
+    <h2 id="ov-title">クリア！</h2>
+    <p id="ov-msg"></p>
+    <button class="btn btn-run" id="ov-btn" onclick="nextStage()">次のステージへ →</button>
+  </div>
+</div>
+
+<script>
+const COLS = 7, ROWS = 7;
+
+const STAGES = [
+  {
+    title: "📦 カウンターを使って繰り返そう！",
+    tip: "「カウンター＝5」→「カウンター>0の間くり返す」の中に「前進」と「カウンター－1」を入れよう！",
+    wall: ["#######","#R....#","#.....#","#.....#","#.....#","#....G#","#######"],
+    items: [], needItems: 0,
+  },
+  {
+    title: "📦 カウンターで曲がりながら進もう！",
+    tip: "カウンターを使えば「何回くり返す」かを自由に変えられるよ！右折や左折も組み合わせよう！",
+    wall: ["#######","#R....#","#.....#","#####.#","#....G#","#.....#","#######"],
+    items: [], needItems: 0,
+  },
+  {
+    title: "⚙️ 関数を作って呼び出そう！",
+    tip: "「関数を定義」の後に動きを並べて「関数を呼ぶ」。同じ動きを何度も書かなくてOK！",
+    wall: ["#######","#R....#","#.#.#.#","#.#.#.#","#.#.#G#","#.....#","#######"],
+    items: [], needItems: 0,
+  },
+  {
+    title: "⭐ whileで繰り返しながらアイテムを拾え！",
+    tip: "カウンターとwhileを組み合わせて、繰り返しながらアイテムを全部拾おう！",
+    wall: ["#######","#R....#","#.....#","#.....#","#.....#","#...#G#","#######"],
+    items: [{r:1,c:2},{r:2,c:2},{r:3,c:2},{r:4,c:2}], needItems: 4,
+  },
+  {
+    title: "🏆 中級ラスト！関数×カウンター×アイテム！",
+    tip: "全部の技を合わせて挑戦！関数でまとめて、whileで繰り返そう！",
+    wall: ["#######","#R....#","#.#...#","#.#...#","#.#..G#","#.....#","#######"],
+    items: [{r:1,c:3},{r:2,c:4},{r:3,c:4},{r:4,c:3}], needItems: 4,
+  },
+];
+
+const BLOCKS = [
+  { group:'👟 動き', blocks:[
+    { cmd:'forward',  cls:'move',       icon:'➡️', label:'前に進む' },
+    { cmd:'right',    cls:'turn',       icon:'↪️', label:'右を向く' },
+    { cmd:'left',     cls:'turn',       icon:'↩️', label:'左を向く' },
+    { cmd:'if_wall',  cls:'if-block',   icon:'🧱', label:'壁なら右折' },
+    { cmd:'if_item',  cls:'if-block',   icon:'⭐', label:'アイテム拾う' },
+  ]},
+  { group:'📦 変数', blocks:[
+    { cmd:'set_var',  cls:'var-block',  icon:'📦', label:'カウンター＝5' },
+    { cmd:'inc_var',  cls:'var-block',  icon:'📈', label:'カウンター＋1' },
+    { cmd:'dec_var',  cls:'var-block',  icon:'📉', label:'カウンター－1' },
+  ]},
+  { group:'🔄 whileループ', blocks:[
+    { cmd:'while_loop', cls:'while-block', icon:'🔄', label:'While くり返す' },
+    { cmd:'end_while',  cls:'while-block', icon:'⏹', label:'Whileここまで' },
+  ]},
+  { group:'⚙️ 関数', blocks:[
+    { cmd:'def_func',  cls:'func-block', icon:'⚙️', label:'関数を定義' },
+    { cmd:'end_func',  cls:'func-block', icon:'🔚', label:'定義ここまで' },
+    { cmd:'call_func', cls:'func-block', icon:'📞', label:'関数を呼ぶ' },
+  ]},
+];
+
+const BLOCK_META = {};
+BLOCKS.forEach(g => g.blocks.forEach(b => { BLOCK_META[b.cmd] = b; }));
+
+let stageIdx = 0;
+let program = [];
+let robot = { r:0, c:0, dir:0 };
+let items = [];
+let running = false;
+let currentStep = -1;
+let counter = 0;
+let funcBody = [];
+
+const DIRS = [{dr:0,dc:1},{dr:1,dc:0},{dr:0,dc:-1},{dr:-1,dc:0}];
+const DIR_ARROWS = ['→','↓','←','↑'];
+
+function renderPalette() {
+  const pal = document.getElementById('palette');
+  const strip = document.getElementById('block-strip');
+  pal.innerHTML = ''; strip.innerHTML = '';
+  BLOCKS.forEach(g => {
+    const title = document.createElement('div');
+    title.className = 'palette-title';
+    title.textContent = g.group;
+    pal.appendChild(title);
+    g.blocks.forEach(b => {
+      pal.appendChild(makeBlockEl(b));
+      strip.appendChild(makeBlockEl(b));
+    });
+  });
+  const hint = document.createElement('div');
+  hint.className = 'palette-hint';
+  hint.textContent = '👆 タップして\n右に追加！';
+  pal.appendChild(hint);
+}
+
+function makeBlockEl(b) {
+  const el = document.createElement('div');
+  el.className = `block ${b.cls}`;
+  el.innerHTML = `<span>${b.icon}</span><span>${b.label}</span>`;
+  el.addEventListener('click', (e) => addBlock(b.cmd, e));
+  return el;
+}
+
+const canvas = document.getElementById('maze-canvas');
+const ctx = canvas.getContext('2d');
+let CELL = 55;
+
+function resizeCanvas() {
+  const isLandscape = window.innerWidth > window.innerHeight && window.innerWidth >= 700;
+  const mazeArea = document.querySelector('.maze-area');
+  const mazeRect = mazeArea.getBoundingClientRect();
+  const availW = mazeRect.width - 24;
+  const availH = mazeRect.height - 130;
+  const maxSize = Math.min(availW, availH, isLandscape ? 380 : 280);
+  CELL = Math.floor(maxSize / COLS);
+  canvas.width = CELL * COLS;
+  canvas.height = CELL * ROWS;
+  render();
+}
+
+window.addEventListener('resize', () => resizeCanvas());
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 200));
+
+function loadStage(idx) {
+  stageIdx = idx;
+  const s = STAGES[idx];
+  document.getElementById('stage-label').textContent = `ステージ ${idx+1} / ${STAGES.length}`;
+  document.getElementById('mission-desc').textContent = s.title;
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    if (s.wall[r][c]==='R') robot = {r, c, dir:0};
+  items = s.items.map(i => ({...i, collected:false}));
+  counter = 0; funcBody = [];
+  updateVarDisplay();
+  renderStageDots();
+  render();
+}
+
+function renderStageDots() {
+  const el = document.getElementById('stage-dots');
+  el.innerHTML = '';
+  for (let i=0;i<STAGES.length;i++) {
+    const d = document.createElement('div');
+    d.className = 'stage-dot' + (i<stageIdx?' done':i===stageIdx?' active':'');
+    el.appendChild(d);
+  }
+}
+
+function updateVarDisplay() {
+  document.getElementById('var-val').textContent = counter;
+  const fs = document.getElementById('func-status');
+  fs.textContent = funcBody.length > 0 ? `⚙️ 関数定義済み(${funcBody.length}ブロック)` : '';
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const s = STAGES[stageIdx];
+  for (let r=0;r<ROWS;r++) {
+    for (let c=0;c<COLS;c++) {
+      const x=c*CELL, y=r*CELL, ch=s.wall[r][c];
+      if (ch==='#') {
+        ctx.fillStyle='#1e2235'; ctx.fillRect(x,y,CELL,CELL);
+        ctx.strokeStyle='#2e3347'; ctx.lineWidth=1;
+        ctx.strokeRect(x+.5,y+.5,CELL-1,CELL-1);
+        ctx.fillStyle='#252840';
+        if (r%2===0) {
+          ctx.fillRect(x+2,y+CELL/2+1,CELL/2-3,CELL/2-3);
+          ctx.fillRect(x+CELL/2+1,y+2,CELL/2-3,CELL/2-3);
+        } else {
+          ctx.fillRect(x+2,y+2,CELL/2-3,CELL/2-3);
+          ctx.fillRect(x+CELL/2+1,y+CELL/2+1,CELL/2-3,CELL/2-3);
+        }
+      } else {
+        ctx.fillStyle = r%2===c%2 ? '#141720' : '#161925';
+        ctx.fillRect(x,y,CELL,CELL);
+        if (ch==='G') {
+          const g=ctx.createRadialGradient(x+CELL/2,y+CELL/2,4,x+CELL/2,y+CELL/2,CELL/2);
+          g.addColorStop(0,'rgba(247,201,79,0.4)');
+          g.addColorStop(1,'rgba(247,201,79,0)');
+          ctx.fillStyle=g; ctx.fillRect(x,y,CELL,CELL);
+          const fs=Math.max(12,CELL*0.35);
+          ctx.font=`${fs}px sans-serif`; ctx.textAlign='center';
+          ctx.fillText('🏁',x+CELL/2,y+CELL/2+fs*0.35);
+          ctx.textAlign='left';
+        }
+      }
+    }
+  }
+  for (let it of items) {
+    if (!it.collected) {
+      const fs=Math.max(12,CELL*0.3);
+      ctx.font=`${fs}px sans-serif`; ctx.textAlign='center';
+      ctx.fillText('⭐',it.c*CELL+CELL/2,it.r*CELL+CELL/2+fs*0.3);
+      ctx.textAlign='left';
+    }
+  }
+  drawRobot();
+  const collected=items.filter(i=>i.collected).length;
+  if (STAGES[stageIdx].needItems>0) {
+    ctx.fillStyle='rgba(0,0,0,0.5)';
+    ctx.fillRect(3,canvas.height-22,76,18);
+    ctx.fillStyle='#f7c94f'; ctx.font='bold 11px sans-serif';
+    ctx.fillText(`⭐ ${collected}/${STAGES[stageIdx].needItems}`,7,canvas.height-8);
+  }
+  ctx.fillStyle='rgba(126,58,14,0.7)';
+  ctx.fillRect(canvas.width-82,canvas.height-22,79,18);
+  ctx.fillStyle='#fecba1'; ctx.font='bold 11px sans-serif';
+  ctx.fillText(`📦 cnt: ${counter}`,canvas.width-78,canvas.height-8);
+}
+
+function drawRobot() {
+  const rx=robot.c*CELL+CELL/2, ry=robot.r*CELL+CELL/2;
+  const rad=CELL*0.42;
+  const glow=ctx.createRadialGradient(rx,ry,4,rx,ry,rad);
+  glow.addColorStop(0,'rgba(247,201,79,0.4)');
+  glow.addColorStop(1,'rgba(247,201,79,0)');
+  ctx.fillStyle=glow;
+  ctx.beginPath(); ctx.arc(rx,ry,rad,0,Math.PI*2); ctx.fill();
+  const bw=CELL*0.52, bh=CELL*0.46, br=CELL*0.1;
+  const bx=rx-bw/2, by=ry-bh/2-CELL*0.04;
+  ctx.fillStyle='#f7c94f';
+  ctx.beginPath();
+  ctx.moveTo(bx+br,by);
+  ctx.lineTo(bx+bw-br,by); ctx.arcTo(bx+bw,by,bx+bw,by+br,br);
+  ctx.lineTo(bx+bw,by+bh-br); ctx.arcTo(bx+bw,by+bh,bx+bw-br,by+bh,br);
+  ctx.lineTo(bx+br,by+bh); ctx.arcTo(bx,by+bh,bx,by+bh-br,br);
+  ctx.lineTo(bx,by+br); ctx.arcTo(bx,by,bx+br,by,br);
+  ctx.closePath(); ctx.fill();
+  const ew=CELL*0.1, eh=CELL*0.08;
+  ctx.fillStyle='#1a1200';
+  const ey1=ry-bh*0.22, ey2=ry+bh*0.04;
+  if (robot.dir===0) {
+    ctx.fillRect(rx+bw*0.05,ey1,ew,eh); ctx.fillRect(rx+bw*0.05,ey2,ew,eh);
+  } else if (robot.dir===2) {
+    ctx.fillRect(rx-bw*0.15,ey1,ew,eh); ctx.fillRect(rx-bw*0.15,ey2,ew,eh);
+  } else if (robot.dir===1) {
+    ctx.fillRect(rx-bw*0.2,ry-eh/2,ew*1.2,eh); ctx.fillRect(rx+bw*0.08,ry-eh/2,ew*1.2,eh);
+  } else {
+    ctx.fillRect(rx-bw*0.2,ry-bh*0.3,ew*1.2,eh); ctx.fillRect(rx+bw*0.08,ry-bh*0.3,ew*1.2,eh);
+  }
+  ctx.fillStyle='#92400e';
+  ctx.fillRect(rx-bw*0.38,ry+bh*0.28,CELL*0.17,CELL*0.1);
+  ctx.fillRect(rx+bw*0.21,ry+bh*0.28,CELL*0.17,CELL*0.1);
+  const arFs=Math.max(9,CELL*0.18);
+  ctx.fillStyle='#7c3a00'; ctx.font=`bold ${arFs}px sans-serif`; ctx.textAlign='center';
+  ctx.fillText(DIR_ARROWS[robot.dir],rx,ry+bh*0.5+arFs*1.1);
+  ctx.textAlign='left';
+}
+
+function addBlock(cmd, e) {
+  const dot = document.createElement('div');
+  dot.className = 'ripple-dot';
+  dot.style.left = e.clientX + 'px';
+  dot.style.top = e.clientY + 'px';
+  document.body.appendChild(dot);
+  setTimeout(() => dot.remove(), 500);
+  program.push({cmd});
+  renderProgram();
+  document.getElementById('drop-area').scrollTop = 99999;
+}
+
+function computeIndent(prog) {
+  const indent = [];
+  let depth = 0;
+  for (let i=0;i<prog.length;i++) {
+    const c = prog[i].cmd;
+    if (c==='while_loop'||c==='def_func') { indent.push(depth); depth++; }
+    else if (c==='end_while'||c==='end_func') { depth=Math.max(0,depth-1); indent.push(depth); }
+    else { indent.push(depth); }
+  }
+  return indent;
+}
+
+function renderProgram() {
+  const area = document.getElementById('drop-area');
+  area.querySelectorAll('.program-block').forEach(el => el.remove());
+  const isEmpty = program.length === 0;
+  document.getElementById('empty-hint').style.display = isEmpty ? 'flex' : 'none';
+  area.classList.toggle('has-blocks', !isEmpty);
+  const indents = computeIndent(program);
+  for (let i=0;i<program.length;i++) {
+    const meta = BLOCK_META[program[i].cmd];
+    if (!meta) continue;
+    const el = document.createElement('div');
+    el.className = 'program-block' + (i===currentStep?' active-step':'') + (indents[i]>0?' indent':'');
+    if (indents[i]>1) el.style.marginLeft=(indents[i]*16)+'px';
+    el.style.background = getBlockBg(program[i].cmd);
+    el.style.color = getBlockColor(program[i].cmd);
+    el.innerHTML = `<span class="step-num">${i+1}</span><span>${meta.icon}</span><span style="flex:1">${meta.label}</span><span class="del" data-idx="${i}">✕</span>`;
+    el.querySelector('.del').addEventListener('click', ev => {
+      ev.stopPropagation();
+      program.splice(+ev.target.dataset.idx, 1);
+      renderProgram();
+    });
+    area.appendChild(el);
+  }
+  document.getElementById('block-count').textContent = `${program.length} ブロック`;
+}
+
+function getBlockBg(cmd) {
+  const map = {
+    forward:'#1d4ed8', right:'#065f46', left:'#065f46',
+    if_wall:'#6d28d9', if_item:'#6d28d9',
+    set_var:'#7e3a0e', inc_var:'#7e3a0e', dec_var:'#7e3a0e',
+    while_loop:'#1a3a6e', end_while:'#1a3a6e',
+    def_func:'#1a5c3a', end_func:'#1a5c3a', call_func:'#0f4a2a',
+  };
+  return map[cmd] || '#333';
+}
+function getBlockColor(cmd) {
+  const map = {
+    forward:'#bfdbfe', right:'#a7f3d0', left:'#a7f3d0',
+    if_wall:'#ddd6fe', if_item:'#ddd6fe',
+    set_var:'#fecba1', inc_var:'#fecba1', dec_var:'#fecba1',
+    while_loop:'#bfdbfe', end_while:'#bfdbfe',
+    def_func:'#a7f3d0', end_func:'#a7f3d0', call_func:'#a7f3d0',
+  };
+  return map[cmd] || '#fff';
+}
+
+function updateStepHighlight(idx) {
+  document.querySelectorAll('.program-block').forEach((el,i) => {
+    el.classList.toggle('active-step', i===idx);
+    if (i===idx) el.scrollIntoView({block:'nearest', behavior:'smooth'});
+  });
+}
+
+function clearProgram() {
+  if (running) return;
+  program = []; renderProgram();
+}
+
+function getGoalPos() {
+  const s=STAGES[stageIdx];
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    if (s.wall[r][c]==='G') return {r,c};
+  return null;
+}
+function isWall(r,c) {
+  if (r<0||r>=ROWS||c<0||c>=COLS) return true;
+  return STAGES[stageIdx].wall[r][c]==='#';
+}
+
+async function runProgram() {
+  if (running || program.length===0) return;
+  running = true;
+  document.getElementById('btn-run').disabled = true;
+  resetRobotPos();
+  try {
+    await runIntermediate(program, 0, program.length, 0);
+  } catch(e) { console.error(e); }
+  currentStep = -1; updateStepHighlight(-1);
+  const goal = getGoalPos();
+  const collected = items.filter(it=>it.collected).length;
+  const need = STAGES[stageIdx].needItems;
+  if (robot.r===goal.r && robot.c===goal.c && collected>=need) {
+    await sleep(300); showSuccess();
+  } else {
+    const msg = collected<need ? `⭐ ${collected}/${need}枚しか拾えていないよ！` : 'ゴールに届かなかった。もう一度！';
+    document.getElementById('mission-desc').textContent = '❌ ' + msg;
+    setTimeout(()=>{ document.getElementById('mission-desc').textContent=STAGES[stageIdx].title; },2800);
+  }
+  running = false;
+  document.getElementById('btn-run').disabled = false;
+}
+
+async function runIntermediate(prog, start, end, depth) {
+  if (depth > 200) return;
+  let ip = start;
+  while (ip < end) {
+    const b = prog[ip];
+    currentStep = ip;
+    updateStepHighlight(ip);
+    await sleep(380);
+    if (b.cmd==='set_var') { counter=5; updateVarDisplay(); render(); ip++; }
+    else if (b.cmd==='inc_var') { counter++; updateVarDisplay(); render(); ip++; }
+    else if (b.cmd==='dec_var') { counter=Math.max(0,counter-1); updateVarDisplay(); render(); ip++; }
+    else if (b.cmd==='while_loop') {
+      const bodyStart=ip+1;
+      const bodyEnd=findMatching(prog,ip,'while_loop','end_while');
+      if (bodyEnd===-1) { ip=end; break; }
+      let loopCount=0;
+      while (counter>0 && loopCount<50) { await runIntermediate(prog,bodyStart,bodyEnd,depth+1); loopCount++; }
+      ip=bodyEnd+1;
+    }
+    else if (b.cmd==='end_while') { ip++; }
+    else if (b.cmd==='def_func') {
+      const bodyStart=ip+1;
+      const bodyEnd=findMatching(prog,ip,'def_func','end_func');
+      if (bodyEnd===-1) { ip=end; break; }
+      funcBody=prog.slice(bodyStart,bodyEnd);
+      updateVarDisplay();
+      ip=bodyEnd+1;
+    }
+    else if (b.cmd==='end_func') { ip++; }
+    else if (b.cmd==='call_func') {
+      if (funcBody.length>0) await runIntermediate(funcBody,0,funcBody.length,depth+1);
+      ip++;
+    }
+    else { executeBasicCmd(b.cmd); render(); ip++; }
+  }
+}
+
+function findMatching(prog, openIdx, openToken, closeToken) {
+  let depth=0;
+  for (let i=openIdx;i<prog.length;i++) {
+    if (prog[i].cmd===openToken) depth++;
+    else if (prog[i].cmd===closeToken) { depth--; if (depth===0) return i; }
+  }
+  return -1;
+}
+
+function executeBasicCmd(cmd) {
+  if (cmd==='forward') {
+    const d=DIRS[robot.dir]; const nr=robot.r+d.dr, nc=robot.c+d.dc;
+    if (!isWall(nr,nc)) { robot.r=nr; robot.c=nc; }
+    for (let it of items) if (!it.collected && it.r===robot.r && it.c===robot.c) it.collected=true;
+  } else if (cmd==='right') { robot.dir=(robot.dir+1)%4; }
+  else if (cmd==='left') { robot.dir=(robot.dir+3)%4; }
+  else if (cmd==='if_wall') {
+    const d=DIRS[robot.dir];
+    if (isWall(robot.r+d.dr,robot.c+d.dc)) robot.dir=(robot.dir+1)%4;
+    const d2=DIRS[robot.dir]; const nr=robot.r+d2.dr, nc=robot.c+d2.dc;
+    if (!isWall(nr,nc)) { robot.r=nr; robot.c=nc; }
+  } else if (cmd==='if_item') {
+    for (let it of items) if (!it.collected && it.r===robot.r && it.c===robot.c) it.collected=true;
+    const d=DIRS[robot.dir]; const nr=robot.r+d.dr, nc=robot.c+d.dc;
+    if (!isWall(nr,nc)) { robot.r=nr; robot.c=nc; }
+  }
+}
+
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+function resetRobotPos() {
+  const s=STAGES[stageIdx];
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    if (s.wall[r][c]==='R') robot={r,c,dir:0};
+  items=STAGES[stageIdx].items.map(i=>({...i,collected:false}));
+  counter=0; funcBody=[];
+  updateVarDisplay(); render();
+}
+
+function resetRobot() {
+  if (running) return;
+  resetRobotPos(); currentStep=-1; updateStepHighlight(-1);
+  document.getElementById('mission-desc').textContent=STAGES[stageIdx].title;
+}
+
+function showSuccess() {
+  const isLast=stageIdx===STAGES.length-1;
+  document.getElementById('ov-emoji').textContent= isLast?'🏆':'🎉';
+  document.getElementById('ov-title').textContent= isLast?'中級コンプリート！':`ステージ${stageIdx+1} クリア！`;
+  document.getElementById('ov-msg').textContent= isLast
+    ? '変数・ループ・関数をマスターした！\nプログラミングの本質を学んだね！'
+    : STAGES[stageIdx].tip;
+  document.getElementById('ov-btn').textContent= isLast?'もう一度最初から':'次のステージへ →';
+  document.getElementById('overlay').classList.add('show');
+}
+
+function nextStage() {
+  document.getElementById('overlay').classList.remove('show');
+  const isLast=stageIdx===STAGES.length-1;
+  if (isLast) { stageIdx=0; } else { stageIdx++; }
+  program=[]; funcBody=[]; counter=0;
+  renderProgram(); loadStage(stageIdx);
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => { renderPalette(); resizeCanvas(); loadStage(0); renderProgram(); }, 50);
+});
+</script>
+</body>
+</html>
